@@ -1,0 +1,21 @@
+{
+  "max_norm": 2.5,
+  "epsilon": 0,
+  "steps": [
+    {
+      "id": "a",
+      "groups": [
+        {
+          "name": "encoder",
+          "pre": 3,
+          "post": 0
+        },
+        {
+          "name": "head",
+          "pre": 4,
+          "post": 2.5
+        }
+      ]
+    }
+  ]
+}
