@@ -68,7 +68,7 @@ normclipscope examples/flagged.json
 
 ## 工作原理
 
-max_norm 必须为正，epsilon 与 tolerance 非负。steps 按唯一 id 汇总各组的 pre 和 post 范数（默认 L2），按合成全局范数计算缩放系数。
+由互不重叠的参数组范数合成全局范数（默认 L2），计入 `epsilon` 后求统一缩放系数，逐组核对裁剪结果。最终总范数看似合理时，仍可能存在逐组裁剪。
 
 ## 集成示例
 
@@ -109,7 +109,7 @@ normclipscope examples/clean.json --json > report.json
 
 ## 输入与输出
 
-输入为 UTF-8 JSON 对象。各字段的约束见上方工作原理。
+`max_norm` 为正数，`epsilon` 与 `tolerance` 非负。`steps` 的 `id` 必须唯一，每一步的 `groups` 至少包含一组且 `name` 互不重复。`pre` 和 `post` 都是非负有限数，须与所选范数类型一致。
 
 下表列出 [clean.json](examples/clean.json) 和 [flagged.json](examples/flagged.json) 的字段。括号内为集合大小，横线表示该样例未提供此字段。
 
@@ -145,6 +145,10 @@ normclipscope [-h] [--version] [--json] input
 ## 适用范围与限制
 
 需在解除缩放后，于同一次裁剪前后记录所有互不重叠的参数组。检查仅依赖范数日志，无法恢复梯度方向。
+
+## 相关接口
+
+[PyTorch 优化器工具](https://docs.pytorch.org/docs/stable/optim.html)提供训练时使用的相关接口。NormClipScope 读取裁剪前后的范数日志进行核对，不修改梯度。
 
 ## 开发验证
 
