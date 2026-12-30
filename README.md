@@ -1,26 +1,29 @@
 <div align="center">
 
-<img src="assets/banner.svg" alt="NormClipScope · Verify recorded global norm clipping with group-level witnesses." width="100%">
-
-**Check whether an optimizer clipped gradients globally or group by group.**
-
-<img src="assets/badges.svg" alt="Python 3.11+, no dependencies, v0.1.0, Ruff 0.17.8, 0BSD" height="22">
+<img src="assets/banner.svg" alt="NormClipScope · One scale factor, two groups" width="100%">
 
 **English** · [简体中文](README.zh-CN.md) · [Actions](https://github.com/llwwx/NormClipScope/actions/workflows/ci.yml)
 
-[Quick start](#quick-start) · [Integration](#integration) · [Input and output](#input-and-output) · [CLI reference](#cli-reference) · [Development](#development)
-
 </div>
 
-**One-minute check** · Python 3.11+ · Run from the checkout · Standard library only
+**Check gradient logs for layers clipped separately when a single global norm should govern every group.**
+
+[Quick start](#quick-start) · [Integration](#integration) · [Input and output](#input-and-output) · [CLI reference](#cli-reference) · [Development](#development)
+
+## One-minute demo
 
 With an L1 cap of 4, group norms 6 and 2 should become 3 and 1. A log showing 4 and 2 instead is consistent with clipping each group separately.
+
+From the checkout with Python 3.11 or later
 
 ```bash
 python normclipscope.py examples/independent.json --json
 ```
 
 [Input](examples/independent.json) → [Full report](examples/independent.report.json) · `REVIEW` · exit `1`.
+
+<details>
+<summary>Inspect the JSON example</summary>
 
 Input
 
@@ -34,6 +37,12 @@ Reported `summary`
 {"steps":1,"group_mismatches":2,"norm_type":1,"independent_only_steps":1}
 ```
 
+</details>
+
+<img src="assets/concept.svg" alt="At step s8 the L1 norm fell from 8 to 6. A shared factor of 0.5 would have reduced it to 4." width="100%">
+
+> Check where the clip call sits in your optimizer loop. The log matches two independent caps, even though the combined norm is still above 4.
+
 ## Choosing a norm for the log
 
 Set `norm_type` to integer `1` for a sum, integer `2` for the Euclidean norm or string `"inf"` for the maximum. Use that same norm for every recorded `pre` and `post`. The shared factor is `min(1, max_norm / (norm + epsilon))`, with 1 for a zero denominator. A group passes when its absolute error is at most `tolerance × max(1, expected)`. Both `epsilon` and `tolerance` default to `1e-6`.
@@ -46,7 +55,9 @@ With an explicit norm, `details.independent_only_ids` lists steps where at least
 - One group misses the global scale.
 - A logged norm comes from the wrong step.
 
-<img src="assets/concept.svg" alt="Compare clean and flagged examples · group_mismatches" width="100%">
+## How it works
+
+By default, compute a global L2 norm from disjoint parameter-group norms and verify the expected uniform norm reduction, including epsilon. Detect per-group clipping masked by a plausible final total norm.
 
 ## Quick start
 
@@ -64,11 +75,7 @@ The next command intentionally exits with code 1. Inspect the report to see why 
 normclipscope examples/flagged.json
 ```
 
-<img src="assets/demo.svg" alt="NormClipScope terminal output for both fixtures, exit codes 0 and 1" width="100%">
-
-## How it works
-
-By default, compute a global L2 norm from disjoint parameter-group norms and verify the expected uniform norm reduction, including epsilon. Detect per-group clipping masked by a plausible final total norm.
+<img src="assets/demo.svg" alt="NormClipScope terminal runs, clean.json exits 0 and flagged.json exits 1" width="100%">
 
 ## Integration
 
@@ -151,6 +158,8 @@ Telemetry only. Groups must be disjoint and collectively exhaustive, measured ar
 [PyTorch optimizer utilities](https://docs.pytorch.org/docs/stable/optim.html). This package is a telemetry verifier rather than an operation that mutates gradients.
 
 ## Development
+
+<img src="assets/badges.svg" alt="Python 3.11+, standard library, v0.1.0, 0BSD" width="490">
 
 The [workflow](.github/workflows/ci.yml) checks Python 3.11 and 3.12 on Linux, Windows and macOS. In a fresh environment, run these commands from the repository root in Bash.
 

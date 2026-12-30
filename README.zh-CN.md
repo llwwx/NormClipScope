@@ -1,26 +1,29 @@
 <div align="center">
 
-<img src="assets/banner.zh-CN.svg" alt="NormClipScope · 对比全局 L2 梯度裁剪系数和分组范数，定位错误的局部裁剪" width="100%">
-
-**核对梯度裁剪记录，找出只符合逐组裁剪的训练步。**
-
-<img src="assets/badges.zh-CN.svg" alt="Python 3.11+，零运行依赖，版本 0.1.0，Ruff 0.17.8，0BSD" height="22">
+<img src="assets/banner.zh-CN.svg" alt="NormClipScope · 两组梯度，一个缩放系数" width="100%">
 
 [English](README.md) · **简体中文** · [持续集成](https://github.com/llwwx/NormClipScope/actions/workflows/ci.yml)
 
-[快速开始](#快速开始) · [集成示例](#集成示例) · [输入与输出](#输入与输出) · [命令行参考](#命令行参考) · [开发验证](#开发验证)
-
 </div>
 
-**一分钟试跑** · Python 3.11+ · 在仓库根目录运行 · 只需标准库
+**从梯度日志核查各参数组是否按全局范数同步裁剪，定位只符合分组裁剪的训练步。**
+
+[快速开始](#快速开始) · [集成示例](#集成示例) · [输入与输出](#输入与输出) · [命令行参考](#命令行参考) · [开发验证](#开发验证)
+
+## 一分钟试跑
 
 L1 上限为 4 时，两个参数组的范数 6 和 2 应按统一比例缩放到 3 和 1。若日志写着 4 和 2，结果更符合逐组裁剪。
+
+在仓库根目录用 Python 3.11 或更高版本运行
 
 ```bash
 python normclipscope.py examples/independent.json --json
 ```
 
 [输入](examples/independent.json) → [完整报告](examples/independent.report.json)，`REVIEW`，退出码 `1`。
+
+<details>
+<summary>查看 JSON 示例</summary>
 
 输入
 
@@ -34,6 +37,12 @@ python normclipscope.py examples/independent.json --json
 {"steps":1,"group_mismatches":2,"norm_type":1,"independent_only_steps":1}
 ```
 
+</details>
+
+<img src="assets/concept.zh-CN.svg" alt="s8 的 L1 范数从 8 降至 6，全局缩放系数 0.5 对应的应是 4。" width="100%">
+
+> 先检查裁剪调用在优化器循环中的位置。日志符合分别限幅的结果，合并后仍然超过 4。
+
 ## 如何选择日志中的范数
 
 将 `norm_type` 设为整数 `1`、整数 `2` 或字符串 `"inf"`，分别对各组范数求和、求平方和的平方根或取最大值。`pre` 与 `post` 都应使用同一种范数。全局系数为 `min(1, max_norm / (norm + epsilon))`，分母为零时取 1。各组绝对误差不超过 `tolerance × max(1, expected)` 即通过。`epsilon` 和 `tolerance` 默认均为 `1e-6`。
@@ -46,7 +55,9 @@ python normclipscope.py examples/independent.json --json
 - 某一组没有使用全局系数。
 - 记录的范数来自另一步。
 
-<img src="assets/concept.zh-CN.svg" alt="通过与复核样例的字段对照 · group_mismatches" width="100%">
+## 工作原理
+
+由互不重叠的参数组范数合成全局范数（默认 L2），计入 `epsilon` 后求统一缩放系数，逐组核对裁剪结果。最终总范数看似合理时，仍可能存在逐组裁剪。
 
 ## 快速开始
 
@@ -64,11 +75,7 @@ normclipscope examples/clean.json --json
 normclipscope examples/flagged.json
 ```
 
-<img src="assets/demo.zh-CN.svg" alt="NormClipScope 两组示例的终端输出及退出码 0 和 1" width="100%">
-
-## 工作原理
-
-由互不重叠的参数组范数合成全局范数（默认 L2），计入 `epsilon` 后求统一缩放系数，逐组核对裁剪结果。最终总范数看似合理时，仍可能存在逐组裁剪。
+<img src="assets/demo.zh-CN.svg" alt="NormClipScope 终端实录，clean.json 退出码 0，flagged.json 退出码 1" width="100%">
 
 ## 集成示例
 
@@ -151,6 +158,8 @@ normclipscope [-h] [--version] [--json] input
 [PyTorch 优化器工具](https://docs.pytorch.org/docs/stable/optim.html)提供训练时使用的相关接口。NormClipScope 读取裁剪前后的范数日志进行核对，不修改梯度。
 
 ## 开发验证
+
+<img src="assets/badges.zh-CN.svg" alt="Python 3.11+，仅用标准库，版本 0.1.0，0BSD" width="490">
 
 仓库的[工作流](.github/workflows/ci.yml)覆盖 Linux、Windows、macOS 和 Python 3.11、3.12。可在干净的环境中从仓库根目录用 Bash 复核。
 
