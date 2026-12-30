@@ -1,0 +1,22 @@
+{
+  "max_norm": 4,
+  "norm_type": 1,
+  "epsilon": 0,
+  "steps": [
+    {
+      "id": "s8",
+      "groups": [
+        {
+          "name": "backbone",
+          "pre": 6,
+          "post": 4
+        },
+        {
+          "name": "head",
+          "pre": 2,
+          "post": 2
+        }
+      ]
+    }
+  ]
+}

@@ -2,7 +2,7 @@
 
 <img src="assets/banner.zh-CN.svg" alt="NormClipScope · 对比全局 L2 梯度裁剪系数和分组范数，定位错误的局部裁剪" width="100%">
 
-**对比全局 L2 梯度裁剪系数和分组范数，定位错误的局部裁剪**
+**核对梯度裁剪记录，找出只符合逐组裁剪的训练步。**
 
 <img src="assets/badges.zh-CN.svg" alt="Python 3.11+，零运行依赖，版本 0.1.0，Ruff 0.17.8，0BSD" height="22">
 
@@ -11,6 +11,34 @@
 [快速开始](#快速开始) · [集成示例](#集成示例) · [输入与输出](#输入与输出) · [命令行参考](#命令行参考) · [开发验证](#开发验证)
 
 </div>
+
+**一分钟试跑** · Python 3.11+ · 在仓库根目录运行 · 只需标准库
+
+L1 上限为 4 时，两个参数组的范数 6 和 2 应按统一比例缩放到 3 和 1。若日志写着 4 和 2，结果更符合逐组裁剪。
+
+```bash
+python normclipscope.py examples/independent.json --json
+```
+
+[输入](examples/independent.json) → [完整报告](examples/independent.report.json)，`REVIEW`，退出码 `1`。
+
+输入
+
+```json
+{"max_norm":4,"norm_type":1,"epsilon":0,"steps":[{"id":"s8","groups":[{"name":"backbone","pre":6,"post":4},{"name":"head","pre":2,"post":2}]}]}
+```
+
+报告中的 `summary`
+
+```json
+{"steps":1,"group_mismatches":2,"norm_type":1,"independent_only_steps":1}
+```
+
+## 如何选择日志中的范数
+
+将 `norm_type` 设为整数 `1`、整数 `2` 或字符串 `"inf"`，分别对各组范数求和、求平方和的平方根或取最大值。`pre` 与 `post` 都应使用同一种范数。全局系数为 `min(1, max_norm / (norm + epsilon))`，分母为零时取 1。各组绝对误差不超过 `tolerance × max(1, expected)` 即通过。`epsilon` 和 `tolerance` 默认均为 `1e-6`。
+
+显式指定范数后，若某一步在全局判定中至少一组失败，但逐组判定全部通过，其编号会进入 `details.independent_only_ids`。本例为 `s8`。仅凭范数无法确认优化器实现或还原梯度方向。省略该字段时沿用原有 L2 报告。
 
 ## 为什么用 NormClipScope
 
@@ -40,7 +68,7 @@ normclipscope examples/flagged.json
 
 ## 工作原理
 
-max_norm 必须为正，epsilon 与 tolerance 非负。steps 按唯一 id 汇总各组的 pre 和 post L2 范数，按合成全局范数计算缩放系数。
+max_norm 必须为正，epsilon 与 tolerance 非负。steps 按唯一 id 汇总各组的 pre 和 post 范数（默认 L2），按合成全局范数计算缩放系数。
 
 ## 集成示例
 
@@ -116,7 +144,7 @@ normclipscope [-h] [--version] [--json] input
 
 ## 适用范围与限制
 
-检查只依赖范数日志，无法恢复梯度方向。
+需在解除缩放后，于同一次裁剪前后记录所有互不重叠的参数组。检查仅依赖范数日志，无法恢复梯度方向。
 
 ## 开发验证
 

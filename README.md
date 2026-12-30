@@ -2,7 +2,7 @@
 
 <img src="assets/banner.svg" alt="NormClipScope · Verify recorded global norm clipping with group-level witnesses." width="100%">
 
-**Verify recorded global norm clipping with group-level witnesses.**
+**Check whether an optimizer clipped gradients globally or group by group.**
 
 <img src="assets/badges.svg" alt="Python 3.11+, no dependencies, v0.1.0, Ruff 0.17.8, 0BSD" height="22">
 
@@ -11,6 +11,34 @@
 [Quick start](#quick-start) · [Integration](#integration) · [Input and output](#input-and-output) · [CLI reference](#cli-reference) · [Development](#development)
 
 </div>
+
+**One-minute check** · Python 3.11+ · Run from the checkout · Standard library only
+
+With an L1 cap of 4, group norms 6 and 2 should become 3 and 1. A log showing 4 and 2 instead is consistent with clipping each group separately.
+
+```bash
+python normclipscope.py examples/independent.json --json
+```
+
+[Input](examples/independent.json) → [Full report](examples/independent.report.json) · `REVIEW` · exit `1`.
+
+Input
+
+```json
+{"max_norm":4,"norm_type":1,"epsilon":0,"steps":[{"id":"s8","groups":[{"name":"backbone","pre":6,"post":4},{"name":"head","pre":2,"post":2}]}]}
+```
+
+Reported `summary`
+
+```json
+{"steps":1,"group_mismatches":2,"norm_type":1,"independent_only_steps":1}
+```
+
+## Choosing a norm for the log
+
+Set `norm_type` to integer `1` for a sum, integer `2` for the Euclidean norm or string `"inf"` for the maximum. Use that same norm for every recorded `pre` and `post`. The shared factor is `min(1, max_norm / (norm + epsilon))`, with 1 for a zero denominator. A group passes when its absolute error is at most `tolerance × max(1, expected)`. Both `epsilon` and `tolerance` default to `1e-6`.
+
+With an explicit norm, `details.independent_only_ids` lists steps where at least one global comparison fails and all independent comparisons pass. Here it contains `s8`. These scalar checks cannot identify a particular optimizer or recover a gradient direction. Omit the field to keep the original L2 report.
 
 ## Why NormClipScope?
 
@@ -40,7 +68,7 @@ normclipscope examples/flagged.json
 
 ## How it works
 
-Compute global L2 norm from disjoint parameter-group norms and verify the expected uniform norm reduction, including epsilon. Detect per-group clipping masked by a plausible final total norm.
+By default, compute a global L2 norm from disjoint parameter-group norms and verify the expected uniform norm reduction, including epsilon. Detect per-group clipping masked by a plausible final total norm.
 
 ## Integration
 
@@ -81,7 +109,7 @@ normclipscope examples/clean.json --json > report.json
 
 ## Input and output
 
-max_norm>0, epsilon>=0, tolerance>=0; steps with unique id and groups of unique name, pre and post nonnegative finite L2 norms.
+max_norm>0, epsilon>=0, tolerance>=0; steps with unique id and groups of unique name, pre and post nonnegative finite norms of the selected type (L2 by default).
 
 The table describes [clean.json](examples/clean.json) and [flagged.json](examples/flagged.json). Counts in parentheses give collection sizes. A dash marks an omitted field.
 

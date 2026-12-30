@@ -1,0 +1,39 @@
+{
+  "schema_version": 1,
+  "ok": false,
+  "summary": {
+    "steps": 1,
+    "group_mismatches": 2,
+    "norm_type": 1,
+    "independent_only_steps": 1
+  },
+  "details": {
+    "steps": [
+      {
+        "id": "s8",
+        "pre_norm": 8.0,
+        "post_norm": 6.0,
+        "expected_factor": 0.5,
+        "groups": [
+          {
+            "name": "backbone",
+            "pre": 6.0,
+            "post": 4.0,
+            "expected": 3.0,
+            "pass": false
+          },
+          {
+            "name": "head",
+            "pre": 2.0,
+            "post": 2.0,
+            "expected": 1.0,
+            "pass": false
+          }
+        ]
+      }
+    ],
+    "independent_only_ids": [
+      "s8"
+    ]
+  }
+}

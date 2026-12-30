@@ -1,4 +1,4 @@
-"""Local-first project analysis and CLI."""
+"""Verify recorded global norm clipping with group-level witnesses."""
 
 from __future__ import annotations
 
@@ -43,6 +43,13 @@ def _object(pairs):
     return result
 
 
+def _finite_float(value):
+    parsed = float(value)
+    if not math.isfinite(parsed):
+        raise ValueError(f"number out of range: {value}")
+    return parsed
+
+
 def _constant(value):
     raise ValueError(f"invalid JSON constant: {value}")
 
@@ -51,7 +58,32 @@ PROJECT = "NormClipScope"
 TAGLINE = "Verify recorded global norm clipping with group-level witnesses."
 
 
+def _norm(values, order):
+    if order == 1:
+        value = math.fsum(values)
+    elif order == 2:
+        value = math.hypot(*values)
+    else:
+        value = max(values)
+    if not math.isfinite(value):
+        raise ValueError("combined norm exceeds float range")
+    return value
+
+
+def _factor(norm, cap, epsilon):
+    denominator = norm + epsilon
+    if not math.isfinite(denominator):
+        # Both terms can be finite even when their sum overflows.
+        return (cap * 0.5) / (norm * 0.5 + epsilon * 0.5)
+    return min(1, cap / denominator) if denominator else 1
+
+
 def analyze(data, base_dir):
+    order = data.get("norm_type", 2)
+    if order != "inf" and (type(order) is not int or order not in (1, 2)):
+        raise ValueError('norm_type must be 1, 2 or "inf"')
+    diagnose = "norm_type" in data
+    independent_steps = []
     cap = num(data["max_norm"])
     eps = num(data.get("epsilon", 1e-6))
     tol = num(data.get("tolerance", 1e-6))
@@ -77,15 +109,21 @@ def analyze(data, base_dir):
             groups.append((name, a, b))
         if not groups:
             raise ValueError("empty group list")
-        norm = math.hypot(*(a for _, a, _ in groups))
-        actual = math.hypot(*(b for _, _, b in groups))
-        factor = min(1, cap / (norm + eps)) if norm + eps else 1
+        norm = _norm((a for _, a, _ in groups), order)
+        actual = _norm((b for _, _, b in groups), order)
+        factor = _factor(norm, cap, eps)
         detail = []
+        independent = True
         for n, a, b in groups:
             e = a * factor
             passed = abs(e - b) <= tol * max(1, e)
+            if diagnose:
+                local = a * _factor(a, cap, eps)
+                independent &= abs(local - b) <= tol * max(1, local)
             bad += not passed
             detail.append({"name": n, "pre": a, "post": b, "expected": e, "pass": passed})
+        if diagnose and independent and any(not g["pass"] for g in detail):
+            independent_steps.append(k)
         out.append(
             {
                 "id": k,
@@ -97,7 +135,12 @@ def analyze(data, base_dir):
         )
     if not out:
         raise ValueError("empty steps")
-    return report(not bad, {"steps": len(out), "group_mismatches": bad}, {"steps": out})
+    summary = {"steps": len(out), "group_mismatches": bad}
+    evidence = {"steps": out}
+    if diagnose:
+        summary.update(norm_type=order, independent_only_steps=len(independent_steps))
+        evidence["independent_only_ids"] = independent_steps
+    return report(not bad, summary, evidence)
 
 
 def main(argv=None):
@@ -111,12 +154,13 @@ def main(argv=None):
             ns.input.read_text(encoding="utf-8"),
             object_pairs_hook=_object,
             parse_constant=_constant,
+            parse_float=_finite_float,
         )
         if not isinstance(data, dict):
             raise ValueError("input must be JSON object")
         result = analyze(data, ns.input.parent)
         rendered = json.dumps(result, ensure_ascii=True, allow_nan=False, indent=2)
-    except (ValueError, KeyError, TypeError, OverflowError, OSError) as exc:
+    except (ValueError, KeyError, TypeError, ArithmeticError, OSError, RecursionError) as exc:
         print(f"input error: {exc}", file=sys.stderr)
         return 2
     if ns.json:
